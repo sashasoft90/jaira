@@ -84,4 +84,14 @@ export interface TicketDetail {
   dod: Check[];
   notes: Note[];
   rejected?: Rejection;
+  // Absent for a ticket that is not on the board.
+  move?: Moves;
+}
+
+// Where the ticket may go; why says why it may go nowhere from here.
+export interface Moves {
+  lanes?: { id: string; name: string }[];
+  why?: string;
+  // The state the page shows; a move carries it back.
+  stand: string;
 }

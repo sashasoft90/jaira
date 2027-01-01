@@ -419,6 +419,9 @@ func (w *webSource) Ticket(id string) (web.TicketDetail, error) {
 	for _, n := range ticket.Notes(t.Body) {
 		d.Notes = append(d.Notes, web.Note{At: n.At, Author: n.Author, Text: n.Text})
 	}
+	if place == link.PlaceBoard || place == link.PlaceRef {
+		d.Move = w.moves(t)
+	}
 	return d, nil
 }
 

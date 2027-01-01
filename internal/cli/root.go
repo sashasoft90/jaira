@@ -434,13 +434,20 @@ func loadBoardEnv(s *ticket.Store, board string) (gate.Env, []*ticket.Ticket, er
 			fmt.Fprintf(os.Stderr, "jaira: warning: %s\n", w)
 		}
 	}
+	return gateEnv(s, lanes, all, peopleList()), all, nil
+}
+
+// gateEnv is what the gate reads of this board, for a move judged against
+// lanes. It reads nothing the process keeps for its own command, so the web
+// page, which serves several boards, can ask for one too.
+func gateEnv(s *ticket.Store, lanes *lane.Set, all []*ticket.Ticket, who *people.List) gate.Env {
 	repo := &gitrepo.Repo{Dir: s.WorkTree()}
 	// The index knows the logbook and the archive as well as the board, which
 	// is what keeps a blocker from blocking forever once it is finished and
 	// filed.
 	ix := link.Build(s, lanes, all)
 	return gate.Env{
-		People:    peopleList(),
+		People:    who,
 		Lanes:     lanes,
 		All:       all,
 		Satisfied: ix.Satisfied,
@@ -471,7 +478,7 @@ func loadBoardEnv(s *ticket.Store, board string) (gate.Env, []*ticket.Ticket, er
 		Outgrown: func(t *ticket.Ticket) (string, error) {
 			return shortpath.Outgrown(s.Root, s.WorkTree(), t, true)
 		},
-	}, all, nil
+	}
 }
 
 // emit writes a value as JSON.

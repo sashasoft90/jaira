@@ -5,17 +5,22 @@
 // kind names the refusal where there are short words for it; missing are the
 // fields a form was sent without. made is what became of the very same press
 // when it was sent before, before that of another one under its number.
+// One reason a move was not made; field is what the page may fill in.
+export interface Reason { text: string; detail?: string; field?: string }
+
 export class Refused extends Error {
   readonly kind?: string;
   readonly missing: string[];
   readonly made?: unknown;
   readonly before?: unknown;
-  constructor(message: string, kind?: string, { missing = [], made, before }: { missing?: string[]; made?: unknown; before?: unknown } = {}) {
+  readonly refused: Reason[];
+  constructor(message: string, kind?: string, { missing = [], made, before, refused = [] }: { missing?: string[]; made?: unknown; before?: unknown; refused?: Reason[] } = {}) {
     super(message);
     this.kind = kind;
     this.missing = missing;
     this.made = made;
     this.before = before;
+    this.refused = refused;
   }
 }
 

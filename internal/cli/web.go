@@ -67,8 +67,7 @@ more shows all of them. A project with one board has no such choice. Waiting and
 Overview always cover every board.
 
 Board has three tabs on top. "All tickets" shows every open ticket of the project
-once, in an epic or not, in a column per lane in the board's order; it only
-reads. A lane with no open ticket is a narrow column, finished tickets are not
+once, in an epic or not, in a column per lane in the board's order. A lane with no open ticket is a narrow column, finished tickets are not
 shown, and a ticket in a lane the board does not have stands in a column of its
 own at the end, marked "?". With "All boards" the tickets of the other boards
 are there too, each card naming its board. A ticket file that cannot be read is
@@ -97,6 +96,14 @@ definition of done and every note, rendered as markdown, without leaving the
 page. Its assignee can be changed there, as 'jaira set <id> assignee=<name>'
 does, for a ticket that is only on its ref too; when somebody else changed it
 since you opened the ticket, the page says so and writes nothing.
+
+"Move", on a card of All tickets and in the ticket, names the lanes of the
+ticket's board and moves it as 'jaira move' does, with the same gates and no
+--force. A refused move gives every reason and takes the fields that are empty;
+what you typed in stays on the ticket. A ticket that changed since you opened it
+is not moved. Out of a lane a person decides in there is only Accept and Give
+back. Every move needs the signature of a registered device (below), on this
+computer too: on 127.0.0.1 the page only names the lanes.
 
 "New ticket" is a form: title, goal, context, definition of done, assignee and
 tags. All but the tags are needed, and the page names what is missing. Assignees
@@ -186,7 +193,7 @@ proxy on the same machine can pass the page on to a phone or another computer:
 
 Everybody who reaches that proxy can read the boards of every project in the
 switcher; every change that comes through it is refused, unless a registered
-device signed it: a decision, an answer, a new ticket, an assignee, a message.
+device signed it: a decision, an answer, a new ticket, an assignee, a move, a message.
 
 A phone or a computer may decide there as well, once 'jaira web device add'
 registered it, for every project in the switcher: leave it, fix now or new
@@ -199,7 +206,7 @@ decision out and answers on the page; without one the decision waits. Known limi
 itself off as you at the command line; the signature protects the page, not the machine.
 
 Once unlocked, the device also reads and writes Messages, writes a new ticket and
-changes the assignee of an open one, as on this computer. The device signs the whole content,
+changes the assignee of an open one, as on this computer, and moves a ticket. The device signs the whole content,
 'jaira web' checks that and writes it itself: no cockpit is needed. What you
 typed into the form stays in the browser until the ticket is there.
 docs/PHONE.md walks through it.

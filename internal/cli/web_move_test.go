@@ -1,0 +1,192 @@
+package cli
+
+import (
+	"encoding/json"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/BeMuCa/jaira/core/phone"
+	"github.com/BeMuCa/jaira/core/web"
+)
+
+// moveBoard is a phone board with one more ticket, which lies in backlog.
+func moveBoard(t *testing.T) (*phoneBoard, string) {
+	t.Helper()
+	b := newPhoneBoard(t)
+	id := createTicket(t, b.dir, "Move me", "--mine")
+	b.cli("pull", id)
+	return b, id
+}
+
+func (b *phoneBoard) detail(id string) web.TicketDetail {
+	b.t.Helper()
+	var got web.TicketDetail
+	webGet(b.t, b.page, "/api/tickets/"+id, &got)
+	return got
+}
+
+// move signs a move of the ticket on the registered device.
+func (b *phoneBoard) move(m web.Move) *httptest.ResponseRecorder {
+	b.t.Helper()
+	body, err := json.Marshal(m)
+	if err != nil {
+		b.t.Fatal(err)
+	}
+	b.n++
+	return b.post("/api/changes", b.device.Change(b.open, phone.Change{ID: strings.Repeat(string(rune('a'+b.n)), 32), Kind: "move", Body: body, At: time.Now().Unix()}))
+}
+
+func refusals(t *testing.T, w *httptest.ResponseRecorder) []web.Refusal {
+	t.Helper()
+	var got struct{ Refused []web.Refusal }
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 409 || len(got.Refused) == 0 {
+		t.Fatalf("want a refusal: %d %s", w.Code, w.Body)
+	}
+	return got.Refused
+}
+
+func laneIDs(m *web.Moves) []string {
+	var out []string
+	for _, l := range m.Lanes {
+		out = append(out, l.ID)
+	}
+	return out
+}
+
+func TestTheTicketViewNamesItsLanesAndASignedMoveMakesOne(t *testing.T) {
+	b, id := moveBoard(t)
+	d := b.detail(id)
+	if d.Move == nil || !slices.Contains(laneIDs(d.Move), "in-progress") || slices.Contains(laneIDs(d.Move), d.Lane) {
+		t.Fatalf("move = %+v", d.Move)
+	}
+	if w := b.move(web.Move{Ticket: id, To: "in-progress", Stand: d.Move.Stand}); w.Code != 200 {
+		t.Fatalf("move: %d %s", w.Code, w.Body)
+	}
+	if got := b.detail(id).Lane; got != "in-progress" {
+		t.Fatalf("lane = %s", got)
+	}
+}
+
+// Every reason comes at once, and the empty fields it names can be typed in.
+func TestARefusedMoveNamesEveryReasonAndTakesTheMissingFields(t *testing.T) {
+	b, id := moveBoard(t)
+	b.cli("move", id, "--to", "in-progress")
+	d := b.detail(id)
+	got := refusals(t, b.move(web.Move{Ticket: id, To: "review", Stand: d.Move.Stand}))
+	var fields []string
+	for _, r := range got {
+		if r.Text == "" || strings.Contains(r.Text, "jaira ") {
+			t.Errorf("not plain words: %+v", r)
+		}
+		fields = append(fields, r.Field)
+	}
+	fill := map[string]string{"outcome-what": "a", "outcome-why": "b", "outcome-resolves": "c"}
+	for f := range fill {
+		if !slices.Contains(fields, f) {
+			t.Fatalf("%s is not asked for: %+v", f, got)
+		}
+	}
+	d = b.detail(id)
+	if d.Lane != "in-progress" {
+		t.Fatalf("a refused move moved it to %s", d.Lane)
+	}
+	if w := b.move(web.Move{Ticket: id, To: "review", Stand: d.Move.Stand, Fill: fill}); w.Code != 200 {
+		t.Fatalf("filled: %d %s", w.Code, w.Body)
+	}
+	if got := b.detail(id).Lane; got != "review" {
+		t.Fatalf("lane = %s", got)
+	}
+}
+
+// A field that holds something is not replaced, and a fill changes no field the
+// gate does not ask for.
+func TestAFillReplacesNothing(t *testing.T) {
+	b, id := moveBoard(t)
+	for field, v := range map[string]string{"goal": "other", "status": "done", "assignee": "eve"} {
+		d := b.detail(id)
+		if w := b.move(web.Move{Ticket: id, To: "in-progress", Stand: d.Move.Stand, Fill: map[string]string{field: v}}); w.Code == 200 {
+			t.Fatalf("%s was written: %s", field, w.Body)
+		}
+	}
+	if d := b.detail(id); d.Lane != "backlog" || d.Goal != "g" {
+		t.Fatalf("detail = %+v", d)
+	}
+}
+
+func TestNothingMovesWithoutADevicesSignature(t *testing.T) {
+	b, id := moveBoard(t)
+	d := b.detail(id)
+	body, _ := json.Marshal(web.Move{Ticket: id, To: "in-progress", Stand: d.Move.Stand})
+	for _, c := range []struct{ method, path, host, origin string }{
+		{"POST", "/api/changes", "127.0.0.1:7420", "http://127.0.0.1:7420"},
+		{"POST", "/api/changes", "127.0.0.1:7420", ""},
+		{"POST", "/api/changes", phoneHost, "https://" + phoneHost},
+		{"POST", "/api/tickets/" + id + "/move", "127.0.0.1:7420", ""},
+		{"PATCH", "/api/tickets/" + id, "127.0.0.1:7420", ""},
+	} {
+		r := httptest.NewRequest(c.method, c.path, strings.NewReader(string(body)))
+		r.Host = c.host
+		if c.origin != "" {
+			r.Header.Set("Origin", c.origin)
+		}
+		w := httptest.NewRecorder()
+		b.page.ServeHTTP(w, r)
+		if w.Code == 200 {
+			t.Errorf("%+v answered %d %s", c, w.Code, w.Body)
+		}
+	}
+	if got := b.detail(id).Lane; got != "backlog" {
+		t.Fatalf("lane = %s", got)
+	}
+}
+
+func TestATicketAPersonDecidesOnIsNotMovedFromTheTicketView(t *testing.T) {
+	b, _ := moveBoard(t)
+	d := b.detail(b.id) // in signoff
+	if len(d.Move.Lanes) != 0 || !strings.Contains(d.Move.Why, "Give back") {
+		t.Fatalf("move = %+v", d.Move)
+	}
+	for _, to := range []string{"done", "in-progress"} {
+		if w := b.move(web.Move{Ticket: b.id, To: to, Stand: d.Move.Stand}); w.Code != 409 {
+			t.Errorf("to %s: %d %s", to, w.Code, w.Body)
+		}
+	}
+	if got := b.detail(b.id).Lane; got != "signoff" {
+		t.Fatalf("lane = %s", got)
+	}
+}
+
+func TestAMoveOnAnOlderStateMovesNothing(t *testing.T) {
+	b, id := moveBoard(t)
+	d := b.detail(id)
+	b.cli("note", id, "somebody else was here")
+	w := b.move(web.Move{Ticket: id, To: "in-progress", Stand: d.Move.Stand})
+	if w.Code != 409 || !strings.Contains(w.Body.String(), "changed since you opened it") {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	now := b.detail(id)
+	if now.Lane != "backlog" || now.Move.Stand == d.Move.Stand || len(now.Notes) == 0 {
+		t.Fatalf("detail = %+v", now)
+	}
+}
+
+// A ticket with no file here is moved on its ref, and the remote takes it.
+func TestATicketOnItsRefAloneIsMoved(t *testing.T) {
+	b := newPhoneBoard(t)
+	id := createTicket(t, b.dir, "Only a ref", "--mine")
+	d := b.detail(id)
+	if d.Place != "ref" {
+		t.Fatalf("the ticket lies on %s", d.Place)
+	}
+	w := b.move(web.Move{Ticket: id, To: "in-progress", Stand: d.Move.Stand})
+	var got web.MovedTicket
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 || got.Unsent != "" || got.Local {
+		t.Fatalf("move: %d %s", w.Code, w.Body)
+	}
+	if after := b.detail(id); after.Lane != "in-progress" || after.Place != "ref" {
+		t.Fatalf("detail = %+v", after)
+	}
+}

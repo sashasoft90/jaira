@@ -1,4 +1,4 @@
-export type { OpenTickets, Ticket, TicketDetail } from './model/types';
+export type { Moves, OpenTickets, Ticket, TicketDetail } from './model/types';
 export { badgeLane, isFiled, PLACE_LABELS } from './model/place';
 export { fetchUnassigned, fetchTickets, fetchTicket } from './api/tickets';
 export { default as TicketCard } from './ui/TicketCard.svelte';

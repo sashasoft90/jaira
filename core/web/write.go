@@ -197,10 +197,75 @@ func (s *Server) handleSetAssignee(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// Moves is where the page may move a ticket to.
+type Moves struct {
+	Lanes []MoveLane `json:"lanes,omitempty"`
+	// Why says why there is no lane to offer.
+	Why string `json:"why,omitzero"`
+	// Stand is the state of the ticket the page shows; a move carries it back.
+	Stand string `json:"stand"`
+}
+
+// MoveLane is one lane of the ticket's board.
+type MoveLane struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Move is one ticket going into another lane, as the page sends it.
+type Move struct {
+	Ticket string `json:"ticket"`
+	To     string `json:"to"`
+	Stand  string `json:"stand"`
+	// Fill are fields of the ticket that were empty and a refusal asked for.
+	Fill map[string]string `json:"fill,omitempty"`
+}
+
+func (m Move) check() error {
+	if m.Ticket == "" || m.To == "" || m.Stand == "" {
+		return badForm{text: "want a ticket, the lane it goes to and the state the page showed"}
+	}
+	return nil
+}
+
+// MovedTicket is a move that was made.
+type MovedTicket struct {
+	Lane string `json:"lane"`
+	Sending
+	// Warning is a later step that failed; the ticket moved all the same.
+	Warning string `json:"warning,omitzero"`
+}
+
+// Refusal is one reason a move was not made.
+type Refusal struct {
+	// Text is the reason in plain words, Detail the gate's own.
+	Text   string `json:"text"`
+	Detail string `json:"detail,omitzero"`
+	// Field is what the page offers to fill in, "" for a reason no field cures.
+	Field string `json:"field,omitzero"`
+}
+
+// RefusedMove is a move the gates of the board refused, as 'jaira move' would.
+type RefusedMove struct{ Reasons []Refusal }
+
+func (r RefusedMove) Error() string { return "the ticket was not moved" }
+func (r RefusedMove) Unwrap() error { return ErrConflict }
+
+func (s *Server) move(m Move) (MovedTicket, error) {
+	out, err := s.Source.MoveTicket(m)
+	if err == nil && !out.Local {
+		s.pushed(out.Push)
+	}
+	return out, err
+}
+
 // writeFailure answers a write that was not made.
 func writeFailure(w http.ResponseWriter, err error) {
 	var bad badForm
+	var refused RefusedMove
 	switch {
+	case errors.As(err, &refused):
+		writeJSON(w, http.StatusConflict, map[string]any{"error": refused.Error(), "refused": refused.Reasons})
 	case errors.As(err, &bad) && bad.missing != nil:
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": bad.text, "missing": bad.missing})
 	case errors.Is(err, phone.ErrRefused):

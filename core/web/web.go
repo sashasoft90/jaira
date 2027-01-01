@@ -212,6 +212,8 @@ type TicketDetail struct {
 	// Rejected is nil for a ticket that was never rejected.
 	Rejected *Rejection `json:"rejected,omitempty"`
 	Shipment *Shipment  `json:"shipment,omitempty"`
+	// Move is nil for a ticket that is not on the board.
+	Move *Moves `json:"move,omitempty"`
 }
 
 // Source is where the page's data comes from and where a change goes.
@@ -259,6 +261,10 @@ type Source interface {
 	// page showed; somebody else by now is refused with ErrConflict. isByPerson: an
 	// unlocked device signed it; anything else may be an agent's.
 	SetAssignee(ticketID, assignee, was string, isByPerson bool) (Sending, error)
+	// MoveTicket is 'jaira move', made by a person: only a signed change of a
+	// registered device may call it. A gate that refuses is a RefusedMove; a
+	// ticket that is no longer as the page showed it is ErrConflict.
+	MoveTicket(Move) (MovedTicket, error)
 	CreateEpic(name, title, description string) error
 	SetEpic(name string, edit EpicEdit) error
 	// Assign puts a ticket into epic; with from set it takes it out of that

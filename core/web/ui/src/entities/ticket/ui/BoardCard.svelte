@@ -6,7 +6,7 @@
   import { shortAssignee } from '../model/assignee';
 
   // A card in the column of its lane, which it does not repeat.
-  let { ticket, onopen }: { ticket: Ticket; onopen: (id: string) => void } = $props();
+  let { ticket, onopen }: { ticket: Ticket; onopen: (id: string, isMoving?: boolean) => void } = $props();
 </script>
 
 <!-- The button reaches over the whole card: a finger opens it anywhere. -->
@@ -22,5 +22,7 @@
     {#if ticket.question}<strong class="text-look">question</strong>{/if}
     {#if ticket.place === 'ref'}<span>{PLACE_LABELS.ref}</span>{/if}
     {#each new Set(ticket.tags) as tag (tag)}<Badge variant="outline" class="text-muted-foreground h-auto max-w-full shrink py-0 whitespace-normal">{tag}</Badge>{/each}
+    <!-- Above the button that covers the card. -->
+    <Button variant="outline" size="sm" class="relative z-10 ml-auto" aria-label="Move {ticket.handle}" onclick={() => onopen(ticket.id, true)}>Move</Button>
   </p>
 </li>

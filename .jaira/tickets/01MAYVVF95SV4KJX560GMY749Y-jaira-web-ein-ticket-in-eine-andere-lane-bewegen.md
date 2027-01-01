@@ -1,0 +1,65 @@
+---
+id: 01MAYVVF95SV4KJX560GMY749Y
+title: "jaira web: ein Ticket in eine andere Lane bewegen, mit klarer Absage"
+status: in-progress
+ready: true
+creator: Sascha
+assignee: Sascha
+goal: "Am Handy oder Rechner bewegt man ein Ticket weiter, ohne Terminal."
+context: |-
+  Heute sind die Lanes im Web nur zum Lesen.
+  Entscheidung Alex 2026-12-28: Funktionen aus PR 392 (kinan9011) kommen in Teilen, selbst gebaut, in unserem schlichten Design ohne Marke. Den Seiten-Code des PRs (core/web/ui) nicht oeffnen: seine Vorlage steht unter AGPL, jaira unter MIT. Hier steht das Verhalten, das reicht.
+  Kleinste nuetzliche Form: ein Ticket, eine Lane-Auswahl. Kein Ziehen, keine Mehrfachauswahl, kein --force.
+definition-of-done: "Karte und Ticket-Ansicht haben 'Move', das die moeglichen Lanes nennt; es gelten dieselben Regeln wie bei 'jaira move'; Test"
+tags:
+  - web
+blocked-by: []
+related: []
+commits: []
+created-at: 2026-12-28T17:40:58Z
+updated-at: 2027-01-01T23:08:48Z
+updated-by: Alex
+worker-on: "73ae-5413-18d7-ffe3-8431 2027-01-01T22:09:04Z"
+claimed-by: NVV6MG-3447835
+claimed-at: 2027-01-01T22:09:40Z
+executed-by: sonnet-5-6 medium
+---
+
+# jaira web: ein Ticket in eine andere Lane bewegen, mit klarer Absage
+
+## Definition of Done
+
+- [x] Karte und Ticket-Ansicht haben 'Move', das die moeglichen Lanes nennt; es gelten dieselben Regeln wie bei 'jaira move'; Test
+  proof: internal/cli/web_move_test.go TestTheTicketViewNamesItsLanesAndASignedMoveMakesOne; card button core/web/ui/src/entities/ticket/ui/BoardCard.svelte
+- [x] Eine Absage nennt jeden Grund in einfachen Worten und laesst das fehlende Feld gleich eintragen; Test
+  proof: TestARefusedMoveNamesEveryReasonAndTakesTheMissingFields; internal/cli/web_move.go plainRefusals, features/move-ticket/ui/MovePanel.svelte
+- [x] Jede Bewegung verlangt die Unterschrift eines angemeldeten Geraets, auch auf 127.0.0.1; ein lokales Programm ohne sie bewegt nichts; Test
+  proof: TestNothingMovesWithoutADevicesSignature (core/web/phone.go case move)
+- [x] Aus einer Lane, in der ein Mensch entscheidet, geht es nur ueber Accept und Give back wie heute; Test
+  proof: TestATicketAPersonDecidesOnIsNotMovedFromTheTicketView
+- [x] Hat sich das Ticket inzwischen geaendert, wird nichts bewegt und die Seite zeigt den neuen Stand; Test
+  proof: TestAMoveOnAnOlderStateMovesNothing (core/move Request.Check)
+- [x] dist neu gebaut; core/release/notes/<ID>.md
+  proof: core/web/ui/dist/assets/index-BDwFyY9F.js; core/release/notes/MY749Y.md
+
+## Options
+
+- [ ] brainstorm
+- [ ] planning
+
+## Plan
+
+<Steps, in order — filled in by the pre-process step, or by you.>
+
+- [x] move.Request.Check + gateEnv herausziehen
+- [x] webSource.Move + Source/TicketDetail + change kind move; Go-Tests
+- [x] UI: Move-Panel in Ticket-Ansicht und Karte; dist neu bauen
+- [x] Release-Note, Hilfetext jaira web
+
+## Progress
+- **2026-12-28 17:42 · Sascha** — Alex 2026-12-28: bewegt Tickets nie selbst, die Felder dabei fuellt ein Agent aus. Damit fehlt der Grund fuer dieses Ticket; nicht bauen.
+- **2027-01-01 22:08 · Alex** — Person 2027-01-01: 'do MY749Y' - this replaces the 2026-12-28 'do not build' note. Teamlead: subagents on sonnet/haiku; blockers only, edges as notes; touched tests through 'heavy'; never open or take PR 392's page code; push to origin, no PR.
+- **2027-01-01 22:09 · Alex** — parent session: uds:/run/user/1001/cc-socks/2335185.sock
+- **2027-01-01 22:11 · Alex** — decision (worker 2027-01-01): Move geht nur signiert ueber POST /api/changes kind=move (keine unsignierte Route, also auch auf 127.0.0.1 nichts ohne Geraet); move.Move + gleiche Gates, ByPerson; aus Lanes mit requires-human-exit/requires-question kein Move; Lanes = alle des Boards auf dem Pfad des Tickets; nur LEERE fehlende Felder nachtragbar; Stand per Hash, geprueft im Schreibvorgang.
+- **2027-01-01 22:37 · Alex** — waiting: npm ci/check/test/build in jaira queue (background task b2k8s803m) since 22:37
+- **2027-01-01 23:02 · Alex** — waiting: go test ./internal/cli (subset) in jaira queue (background bh9wvayz3) since 23:02

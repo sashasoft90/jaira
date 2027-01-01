@@ -180,6 +180,12 @@ func (s *Server) handleChange(w http.ResponseWriter, r *http.Request) {
 				return nil, err
 			}
 			return func() (any, error) { return s.assign(in, true) }, in.check()
+		case "move":
+			var in Move
+			if err := strictly(c.Body, &in); err != nil {
+				return nil, err
+			}
+			return func() (any, error) { return s.move(in) }, in.check()
 		case "message":
 			return carried(c.Body, s.sendMessage)
 		case "read":

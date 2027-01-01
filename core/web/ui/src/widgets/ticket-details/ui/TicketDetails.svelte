@@ -4,12 +4,19 @@
   import { onChange } from '@/entities/sync';
   import { NoteItem, PLACE_LABELS, badgeLane, fetchTicket, isFiled, type TicketDetail } from '@/entities/ticket';
   import { LaneBadge } from '@/entities/lane';
+  import { MovePanel } from '@/features/move-ticket';
   import { AssigneeSelect } from '@/features/write-ticket';
   import { Button } from '@/shared/ui/button';
   import * as Dialog from '@/shared/ui/dialog';
   import { dateTime } from '@/shared/lib';
 
-  let { ticket: opened, onclose, onchanged }: { ticket: TicketDetail; onclose: () => void; onchanged: () => void } = $props();
+  let { ticket: opened, isMoving = false, onclose, onchanged }: {
+    ticket: TicketDetail;
+    // Opened by the card's Move: the choice of the lane is open at once.
+    isMoving?: boolean;
+    onclose: () => void;
+    onchanged: () => void;
+  } = $props();
 
   // As opened, and then as it stands after each change. One that cannot be read
   // stays as it was: the list behind says why.
@@ -54,6 +61,9 @@
     <AssigneeSelect id={ticket.id} assignee={ticket.assignee} onchanged={() => { void reread(); onchanged(); }} />
   {:else if ticket.assignee}
     <p class="text-muted-foreground">Assignee <span class="text-foreground">{ticket.assignee}</span></p>
+  {/if}
+  {#if ticket.move}
+    <MovePanel id={ticket.id} move={ticket.move} {isMoving} onchanged={() => { void reread(); onchanged(); }} />
   {/if}
   {#if ticket.accepted_while_away}
     <p class="mt-3"><strong class="text-look">Accepted by the teamlead, the person was away</strong> · {dateTime(ticket.accepted_while_away)}</p>

@@ -64,6 +64,9 @@ type Request struct {
 	// requiring two commands to satisfy one move would be a poor contract for
 	// an agent. nil skips it.
 	Stage func(*ticket.Ticket) error
+	// Check is asked about the very state the gate is asked about, before
+	// anything is written; an error of it moves nothing. nil asks nothing.
+	Check func(*ticket.Ticket) error
 	// Reload re-reads the gate env after Stage wrote to the board. nil keeps
 	// the env the caller passed.
 	Reload func() (gate.Env, error)
@@ -155,6 +158,11 @@ func judgeAndMove(s *ticket.Store, env gate.Env, id string, req Request) (*Resul
 		return nil, err
 	}
 	unchanged := ticket.Unchanged(t)
+	if req.Check != nil {
+		if err := req.Check(t); err != nil {
+			return nil, err
+		}
+	}
 
 	claiming := req.ClaimOnPull && strings.TrimSpace(t.Assignee) == ""
 	gated := t

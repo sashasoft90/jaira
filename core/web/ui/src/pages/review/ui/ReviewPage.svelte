@@ -41,6 +41,7 @@
   let failure = $state('');
   let opened = $state<TicketDetail | null>(null);
   let isOpen = $state(false);
+  let isMoving = $state(false);
   // The filter starts from the address and is written back to it, so a link
   // opens the same list.
   let filter = $state(fromQuery(location.search));
@@ -152,10 +153,11 @@
     }
   }
 
-  async function open(id: string) {
+  async function open(id: string, toMove = false) {
     failure = '';
     try {
       opened = await fetchTicket(id);
+      isMoving = toMove;
       isOpen = true;
     } catch (e) {
       failure = (e as Error).message;
@@ -224,7 +226,7 @@
 <Dialog.Root bind:open={isOpen}>
   {#if opened}
     <Dialog.Content showCloseButton={false} class="grid-cols-1 pt-0 sm:max-w-3xl">
-      {#key opened}<TicketDetails ticket={opened} onclose={() => (isOpen = false)} onchanged={load} />{/key}
+      {#key opened}<TicketDetails ticket={opened} {isMoving} onclose={() => (isOpen = false)} onchanged={load} />{/key}
     </Dialog.Content>
   {/if}
 </Dialog.Root>

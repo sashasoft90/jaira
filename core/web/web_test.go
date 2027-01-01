@@ -81,9 +81,11 @@ func (f *fakeSource) SetAssignee(id, assignee, was string, isByPerson bool) (Sen
 	f.assigned = append(f.assigned, was+">"+assignee+"@"+id)
 	return Sending{Local: true}, f.err
 }
-func (f *fakeSource) Open() (OpenTickets, error) { return f.open, f.err }
-func (f *fakeSource) Boards() ([]Board, error)   { return nil, f.err }
-func (f *fakeSource) Waiting() (Waiting, error)  { return Waiting{Me: "ada"}, f.err }
+
+func (f *fakeSource) MoveTicket(Move) (MovedTicket, error) { return MovedTicket{}, f.err }
+func (f *fakeSource) Open() (OpenTickets, error)           { return f.open, f.err }
+func (f *fakeSource) Boards() ([]Board, error)             { return nil, f.err }
+func (f *fakeSource) Waiting() (Waiting, error)            { return Waiting{Me: "ada"}, f.err }
 func (f *fakeSource) Questions() ([]SummaryQuestion, error) {
 	return []SummaryQuestion{{Question: "Which one?"}}, f.err
 }

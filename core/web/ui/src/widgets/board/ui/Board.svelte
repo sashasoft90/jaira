@@ -15,7 +15,7 @@
     tickets: Ticket[];
     // What narrows the tickets, '' for nothing: matches must not hide folded.
     filter: string;
-    onopen: (id: string) => void;
+    onopen: (id: string, isMoving?: boolean) => void;
   } = $props();
 
   const VIEWS: { view: View; label: string }[] = [{ view: 'swipe', label: 'Swipe' }, { view: 'list', label: 'List' }];
