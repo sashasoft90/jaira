@@ -297,24 +297,27 @@ func sectionItems(t *ticket.Ticket, sec ticket.Section) []ticket.DoDItem {
 	return t.DoDItems
 }
 
+// appendItems adds items at the end of a section of t's body.
+func appendItems(t *ticket.Ticket, sec ticket.Section, items []string) error {
+	body := t.Doc().Body()
+	for _, text := range items {
+		next, err := ticket.AddItem(body, sec, text)
+		if err != nil {
+			return fail(ExitUsage, "empty_item", "%v", err)
+		}
+		body = next
+	}
+	t.Doc().SetBody(body)
+	return nil
+}
+
 // addChecklistItems writes new items into a section.
 func addChecklistItems(cmd *cobra.Command, id string, sec ticket.Section, items []string) error {
 	s, err := openStore()
 	if err != nil {
 		return err
 	}
-	t, err := s.Mutate(id, func(t *ticket.Ticket) error {
-		body := t.Doc().Body()
-		for _, text := range items {
-			next, err := ticket.AddItem(body, sec, text)
-			if err != nil {
-				return fail(ExitUsage, "empty_item", "%v", err)
-			}
-			body = next
-		}
-		t.Doc().SetBody(body)
-		return nil
-	})
+	t, err := s.Mutate(id, func(t *ticket.Ticket) error { return appendItems(t, sec, items) })
 	if err != nil {
 		return err
 	}

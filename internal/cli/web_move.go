@@ -55,10 +55,6 @@ func (w *webSource) moves(shown *ticket.Ticket) *web.Moves {
 func (w *webSource) MoveTicket(in web.Move) (web.MovedTicket, error) {
 	res, err := w.moveTicket(in)
 	if err != nil {
-		var refused web.RefusedMove
-		if errors.As(err, &refused) {
-			return web.MovedTicket{}, err
-		}
 		return web.MovedTicket{}, webRefusal(err)
 	}
 	t := res.Ticket
@@ -182,25 +178,22 @@ func fill(w *webSource, lanes *lane.Set, t *ticket.Ticket, values map[string]str
 		if v == "" {
 			continue
 		}
-		if !slices.Contains(may, name) || slices.Contains([]string{ticket.FieldStatus, ticket.FieldAssignee, ticket.FieldCommits}, name) {
+		if !slices.Contains(may, name) {
 			return fmt.Errorf("%s cannot be filled in here: %w", name, web.ErrInvalid)
 		}
 		if name == ticket.FieldDoD {
 			if len(t.DoDItems) > 0 {
 				return fmt.Errorf("the definition of done is not empty any more: %w", web.ErrConflict)
 			}
-			body := t.Doc().Body()
+			var lines []string
 			for _, line := range strings.Split(v, "\n") {
-				if line = strings.TrimSpace(line); line == "" {
-					continue
+				if strings.TrimSpace(line) != "" {
+					lines = append(lines, line)
 				}
-				next, err := ticket.AddItem(body, ticket.SectionDoD, line)
-				if err != nil {
-					return err
-				}
-				body = next
 			}
-			t.Doc().SetBody(body)
+			if err := appendItems(t, ticket.SectionDoD, lines); err != nil {
+				return err
+			}
 			continue
 		}
 		if fieldValue(t, name) != "" {
@@ -264,7 +257,7 @@ func plainRefusals(t *ticket.Ticket, vs gate.Violations) []web.Refusal {
 		if r.Text == "" {
 			r.Text, r.Detail = v.Message, ""
 		}
-		if slices.Contains(fillCodes, v.Code) && v.Field != "" && v.Field != ticket.FieldCommits && fieldValue(t, v.Field) == "" {
+		if slices.Contains(fillCodes, v.Code) && v.Field != "" && fieldValue(t, v.Field) == "" {
 			r.Field = v.Field
 		}
 		out = append(out, r)

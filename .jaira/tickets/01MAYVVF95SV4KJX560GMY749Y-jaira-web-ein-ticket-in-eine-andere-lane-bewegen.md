@@ -1,7 +1,7 @@
 ---
 id: 01MAYVVF95SV4KJX560GMY749Y
 title: "jaira web: ein Ticket in eine andere Lane bewegen, mit klarer Absage"
-status: in-progress
+status: optimize
 ready: true
 creator: Sascha
 assignee: Sascha
@@ -17,12 +17,17 @@ blocked-by: []
 related: []
 commits: []
 created-at: 2026-12-28T17:40:58Z
-updated-at: 2027-01-01T23:08:48Z
+updated-at: 2027-01-01T23:11:21Z
 updated-by: Alex
 worker-on: "73ae-5413-18d7-ffe3-8431 2027-01-01T22:09:04Z"
 claimed-by: NVV6MG-3447835
 claimed-at: 2027-01-01T22:09:40Z
 executed-by: sonnet-5-6 medium
+outcome-what: "jaira web: Move on card and ticket view, signed change kind move, same gates as jaira move, refusals with fillable fields, stale check"
+outcome-why: Ticket could not be moved from phone or browser without a terminal
+outcome-resolves: "All six DoD items, tests in internal/cli/web_move_test.go, dist rebuilt, release note"
+review-summary: none
+review-gaps: "removed a redundant RefusedMove special case and two unreachable conditions; shared appendItems with 'jaira dod --add'. Left: MoveTicket's push block mirrors SetAssignee's (which has its own ref-only path)"
 ---
 
 # jaira web: ein Ticket in eine andere Lane bewegen, mit klarer Absage
@@ -63,3 +68,6 @@ executed-by: sonnet-5-6 medium
 - **2027-01-01 22:11 · Alex** — decision (worker 2027-01-01): Move geht nur signiert ueber POST /api/changes kind=move (keine unsignierte Route, also auch auf 127.0.0.1 nichts ohne Geraet); move.Move + gleiche Gates, ByPerson; aus Lanes mit requires-human-exit/requires-question kein Move; Lanes = alle des Boards auf dem Pfad des Tickets; nur LEERE fehlende Felder nachtragbar; Stand per Hash, geprueft im Schreibvorgang.
 - **2027-01-01 22:37 · Alex** — waiting: npm ci/check/test/build in jaira queue (background task b2k8s803m) since 22:37
 - **2027-01-01 23:02 · Alex** — waiting: go test ./internal/cli (subset) in jaira queue (background bh9wvayz3) since 23:02
+- **2027-01-01 23:08 · Alex** — worked: in-progress on sonnet-5-6 medium (by jaira move)
+- **2027-01-01 23:09 · Alex** — critique: nichts Blockierendes. Stehen gelassen: MovePanel holt read_only ueber features/write-ticket (Feature-auf-Feature-Import); ein signiertes Geraet gilt wie ein Mensch am Terminal (ByPerson), kann also wie 'jaira move' dort ueber signoff springen; Kurzweg-Umleitung wird nur als 'Moved to <lane>' gemeldet.
+- **2027-01-01 23:09 · Alex** — worked: critique on sonnet-5-6 medium (by jaira move)
