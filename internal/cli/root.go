@@ -434,14 +434,14 @@ func loadBoardEnv(s *ticket.Store, board string) (gate.Env, []*ticket.Ticket, er
 			fmt.Fprintf(os.Stderr, "jaira: warning: %s\n", w)
 		}
 	}
-	return gateEnv(s, lanes, all, peopleList()), all, nil
+	return gateEnv(s, s.WorkTree(), lanes, all, peopleList()), all, nil
 }
 
 // gateEnv is what the gate reads of this board, for a move judged against
-// lanes. It reads nothing the process keeps for its own command, so the web
+// lanes; what it asks git it asks in the checkout tree. It reads nothing the process keeps for its own command, so the web
 // page, which serves several boards, can ask for one too.
-func gateEnv(s *ticket.Store, lanes *lane.Set, all []*ticket.Ticket, who *people.List) gate.Env {
-	repo := &gitrepo.Repo{Dir: s.WorkTree()}
+func gateEnv(s *ticket.Store, tree string, lanes *lane.Set, all []*ticket.Ticket, who *people.List) gate.Env {
+	repo := &gitrepo.Repo{Dir: tree}
 	// The index knows the logbook and the archive as well as the board, which
 	// is what keeps a blocker from blocking forever once it is finished and
 	// filed.
@@ -476,7 +476,7 @@ func gateEnv(s *ticket.Store, lanes *lane.Set, all []*ticket.Ticket, who *people
 		},
 		// Asks git only for a ticket on the short path that is moved on.
 		Outgrown: func(t *ticket.Ticket) (string, error) {
-			return shortpath.Outgrown(s.Root, s.WorkTree(), t, true)
+			return shortpath.Outgrown(s.Root, tree, t, true)
 		},
 	}
 }

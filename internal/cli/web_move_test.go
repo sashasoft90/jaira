@@ -2,13 +2,17 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/BeMuCa/jaira/core/phone"
+	"github.com/BeMuCa/jaira/core/ticket"
 	"github.com/BeMuCa/jaira/core/web"
 )
 
@@ -188,5 +192,83 @@ func TestATicketOnItsRefAloneIsMoved(t *testing.T) {
 	}
 	if after := b.detail(id); after.Lane != "in-progress" || after.Place != "ref" {
 		t.Fatalf("detail = %+v", after)
+	}
+}
+
+func TestAParkingAndAQuestionLaneAreOfferedAndTakeWhatTheyAskFor(t *testing.T) {
+	b, id := moveBoard(t)
+	d := b.detail(id)
+	if !slices.Contains(laneIDs(d.Move), "blocked") {
+		t.Fatalf("lanes = %v", laneIDs(d.Move))
+	}
+	got := refusals(t, b.move(web.Move{Ticket: id, To: "blocked", Stand: d.Move.Stand}))
+	if got[0].Field != "blocked-reason" {
+		t.Fatalf("refusal = %+v", got)
+	}
+	d = b.detail(id)
+	if w := b.move(web.Move{Ticket: id, To: "blocked", Stand: d.Move.Stand, Fill: map[string]string{"blocked-reason": "the vendor"}}); w.Code != 200 {
+		t.Fatalf("filled: %d %s", w.Code, w.Body)
+	}
+}
+
+// The plan is a checklist in the body: typed steps become one, not a field.
+func TestAMissingPlanIsFilledAsAChecklist(t *testing.T) {
+	b, id := moveBoard(t)
+	d := b.detail(id)
+	b.move(web.Move{Ticket: id, To: "in-progress", Stand: d.Move.Stand, Fill: map[string]string{"plan": "first\nsecond"}})
+	g.dir = b.dir
+	s, err := openStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := s.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, _, _ := got.Doc().Scalar("plan"); v != "" || len(got.PlanItems) != 2 {
+		t.Fatalf("plan field %q, items %+v", v, got.PlanItems)
+	}
+}
+
+// The commit lies on the ticket's branch alone, in its own worktree.
+func TestAMoveAsksGitInTheTicketsWorktree(t *testing.T) {
+	b, id := moveBoard(t)
+	b.cli("move", id, "--to", "in-progress", "--what", "a", "--why", "b", "--resolves", "c")
+	b.cli("dod", id, "1", "--done", "--proof", "x")
+	low := strings.ToLower(ticket.Handle(id))
+	tree := filepath.Join(filepath.Dir(b.dir), "work-"+low)
+	gitRun(t, b.dir, "worktree", "add", "--quiet", "-b", "feat/"+low, tree)
+	if err := os.WriteFile(filepath.Join(tree, "code.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, tree, "add", "code.txt")
+	gitRun(t, tree, "commit", "--quiet", "-m", "feat("+ticket.Handle(id)+"): code")
+	d := b.detail(id)
+	if w := b.move(web.Move{Ticket: id, To: "done", Stand: d.Move.Stand}); w.Code != 200 {
+		t.Fatalf("done: %d %s", w.Code, w.Body)
+	}
+}
+
+// Somebody else's write is on the remote already: that is a refusal, not a move.
+func TestAMoveThatLosesThePushIsRefused(t *testing.T) {
+	ada, grace := twoBoards(t)
+	id := createTicket(t, ada, "Raced", "--mine")
+	if _, err := runAndSend(t, ada, "pull", id); err != nil {
+		t.Fatal(err)
+	}
+	src, _ := pageOn(t, ada)
+	d, err := src.Ticket(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"fetch"}, {"pull", id, "--steal"}, {"move", id, "--to", "todo"}} {
+		if out, err := runAndSend(t, grace, args...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	src, _ = pageOn(t, ada)
+	got, err := src.MoveTicket(web.Move{Ticket: id, To: "in-progress", Stand: d.Move.Stand})
+	if !errors.Is(err, web.ErrConflict) {
+		t.Fatalf("got %+v, %v", got, err)
 	}
 }

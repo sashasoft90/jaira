@@ -1048,6 +1048,10 @@ func missingPromotionFields(t *ticket.Ticket) Violations {
 	return vs
 }
 
+// Filled reports whether field holds what a gate asks of it, wherever on the
+// ticket that is.
+func Filled(t *ticket.Ticket, field string) bool { return fieldFilled(t, field) }
+
 func fieldFilled(t *ticket.Ticket, field string) bool {
 	var v string
 	switch field {
