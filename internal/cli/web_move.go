@@ -118,6 +118,16 @@ func (w *webSource) moveTicket(in web.Move) (*move.Result, error) {
 		return nil, fmt.Errorf("%s cannot go to %q: %w", ticket.Handle(t.ID), in.To, web.ErrInvalid)
 	}
 
+	// A gate that asks git would look past the ticket's code in the checkout
+	// this server runs on, and pass or refuse wrongly there: such a move needs a
+	// worktree of the ticket's own.
+	own := ticketsTree(worktrees(w.s.Root), ticket.Handle(t.ID))
+	if own == "" && asksGit(lanes, t, in.To) {
+		h := ticket.Handle(t.ID)
+		return nil, web.RefusedMove{Reasons: []web.Refusal{{Text: fmt.Sprintf(
+			"This move is checked against the ticket's code, and the computer that runs jaira web has no worktree of its own for %s. Do it there in a terminal, where the code is: jaira move %s --to %s", h, h, in.To)}}}
+	}
+
 	seen := in.Stand
 	if len(in.Fill) > 0 {
 		// Written before the gate is asked, and kept when it refuses for
@@ -135,8 +145,8 @@ func (w *webSource) moveTicket(in web.Move) (*move.Result, error) {
 	}
 
 	// The gates ask git in the checkout the ticket's code is in, as 'jaira move'
-	// run there does; this one where it has none.
-	tree := cmp.Or(ticketsTree(worktrees(w.s.Root), ticket.Handle(t.ID)), w.s.WorkTree())
+	// run there does.
+	tree := cmp.Or(own, w.s.WorkTree())
 	all, err := w.s.List()
 	var pe *ticket.PartialError
 	if err != nil && !errors.As(err, &pe) {
@@ -173,6 +183,20 @@ func (w *webSource) moveTicket(in web.Move) (*move.Result, error) {
 		return nil, web.RefusedMove{Reasons: plainRefusals(t, res.Refused)}
 	}
 	return res, nil
+}
+
+// asksGit reports a move the gate judges by what git says about the ticket's
+// code: the commits a lane requires, the bug hunt before a person's lane, the
+// size of a change on the short path. It mirrors when gate.CheckAdvance and
+// move.LeavesShortPath ask.
+func asksGit(lanes *lane.Set, t *ticket.Ticket, to string) bool {
+	l, ok := lanes.Get(to)
+	if !ok || l.RequiresBlockedReason || l.RequiresQuestion {
+		return false
+	}
+	return l.RequiresCommits && len(t.Commits) == 0 ||
+		l.RequiresHumanExit && lanes.RunsHunts(t) ||
+		t.Bugfix() && lanes.PastWork(to)
 }
 
 // fillable are the fields a refusal of the gate may be cured with from the

@@ -102,7 +102,9 @@ ticket's board and moves it as 'jaira move' does, with the same gates and no
 --force. A refused move gives every reason and takes the fields that are empty;
 what you typed in stays on the ticket. A ticket that changed since you opened it
 is not moved. Out of a lane a person decides in there is only Accept and Give
-back. Every move needs the signature of a registered device (below), on this
+back. A move that is checked against git (the commits done needs, the bug hunt,
+the short path) needs a checkout of the ticket's own here, on a branch or in a
+directory named after it; without one the page says to run 'jaira move'. Every move needs the signature of a registered device (below), on this
 computer too: on 127.0.0.1 the page only names the lanes.
 
 "New ticket" is a form: title, goal, context, definition of done, assignee and

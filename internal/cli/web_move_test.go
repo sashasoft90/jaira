@@ -273,8 +273,8 @@ func TestAMoveThatLosesThePushIsRefused(t *testing.T) {
 	}
 }
 
-// A worktree removed without 'git worktree prune' answers no git question; the
-// commit is merged here, so the move asks here.
+// A worktree removed without 'git worktree prune' answers no git question, so
+// the ticket has none.
 func TestAMoveIgnoresAWorktreeThatIsGone(t *testing.T) {
 	for name, again := range map[string]bool{"no directory": false, "directory back": true} {
 		t.Run(name, func(t *testing.T) { moveWithoutWorktree(t, again) })
@@ -302,10 +302,37 @@ func moveWithoutWorktree(t *testing.T, again bool) {
 			t.Fatal(err)
 		}
 	}
+	refusedForNoWorktree(t, b, id)
+}
+
+// refusedForNoWorktree wants the move into done, which reads commits, refused
+// with what to do instead, and nothing moved.
+func refusedForNoWorktree(t *testing.T, b *phoneBoard, id string) {
+	t.Helper()
 	d := b.detail(id)
-	if w := b.move(web.Move{Ticket: id, To: "done", Stand: d.Move.Stand}); w.Code != 200 {
-		t.Fatalf("done: %d %s", w.Code, w.Body)
+	got := refusals(t, b.move(web.Move{Ticket: id, To: "done", Stand: d.Move.Stand}))
+	if len(got) != 1 || !strings.Contains(got[0].Text, "jaira move "+ticket.Handle(id)+" --to done") {
+		t.Fatalf("refusal = %+v", got)
 	}
+	if lane := b.detail(id).Lane; lane != "in-progress" {
+		t.Fatalf("lane = %s", lane)
+	}
+}
+
+// The code lies on a branch named after another ticket: nothing here can be
+// asked about it.
+func TestAMoveThatReadsGitNeedsAWorktreeOfTheTicketsOwn(t *testing.T) {
+	b, id := moveBoard(t)
+	b.cli("move", id, "--to", "in-progress", "--what", "a", "--why", "b", "--resolves", "c")
+	b.cli("dod", id, "1", "--done", "--proof", "x")
+	tree := filepath.Join(filepath.Dir(b.dir), "work-other")
+	gitRun(t, b.dir, "worktree", "add", "--quiet", "-b", "feat/other1", tree)
+	if err := os.WriteFile(filepath.Join(tree, "code.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, tree, "add", "code.txt")
+	gitRun(t, tree, "commit", "--quiet", "-m", "feat("+ticket.Handle(id)+"): code")
+	refusedForNoWorktree(t, b, id)
 }
 
 // The commit names no ticket: only the ticket's file, committed with it in the
