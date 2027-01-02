@@ -275,7 +275,13 @@ func TestAMoveThatLosesThePushIsRefused(t *testing.T) {
 
 // A worktree removed without 'git worktree prune' answers no git question; the
 // commit is merged here, so the move asks here.
-func TestAMoveIgnoresAWorktreeWhoseDirectoryIsGone(t *testing.T) {
+func TestAMoveIgnoresAWorktreeThatIsGone(t *testing.T) {
+	for name, again := range map[string]bool{"no directory": false, "directory back": true} {
+		t.Run(name, func(t *testing.T) { moveWithoutWorktree(t, again) })
+	}
+}
+
+func moveWithoutWorktree(t *testing.T, again bool) {
 	b, id := moveBoard(t)
 	b.cli("move", id, "--to", "in-progress", "--what", "a", "--why", "b", "--resolves", "c")
 	b.cli("dod", id, "1", "--done", "--proof", "x")
@@ -289,6 +295,12 @@ func TestAMoveIgnoresAWorktreeWhoseDirectoryIsGone(t *testing.T) {
 	gitRun(t, b.dir, "commit", "--quiet", "-m", "feat("+ticket.Handle(id)+"): code")
 	if err := os.RemoveAll(tree); err != nil {
 		t.Fatal(err)
+	}
+	if again {
+		// Something wrote there again: a directory, but no checkout.
+		if err := os.MkdirAll(tree, 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	d := b.detail(id)
 	if w := b.move(web.Move{Ticket: id, To: "done", Stand: d.Move.Stand}); w.Code != 200 {

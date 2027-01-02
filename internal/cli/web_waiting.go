@@ -226,11 +226,13 @@ func worktrees(root string) []worktree {
 			out[len(out)-1].branch = strings.TrimPrefix(ref, "refs/heads/")
 		}
 	}
-	// One whose directory is gone and not yet pruned is still listed, and git
-	// answers nothing there: a gate asked in it would pass what it must refuse.
+	// One that was removed and not yet pruned is still listed, also when its
+	// directory is back without being a checkout, and git answers nothing there:
+	// a gate asked in it would pass what it must refuse.
 	return slices.DeleteFunc(out, func(w worktree) bool {
-		_, err := os.Stat(w.dir)
-		return err != nil
+		_, noCheckout := os.Stat(filepath.Join(filepath.FromSlash(w.top), ".git"))
+		_, noBoard := os.Stat(w.dir)
+		return noCheckout != nil || noBoard != nil
 	})
 }
 
