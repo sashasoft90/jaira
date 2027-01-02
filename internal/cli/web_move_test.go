@@ -272,3 +272,64 @@ func TestAMoveThatLosesThePushIsRefused(t *testing.T) {
 		t.Fatalf("got %+v, %v", got, err)
 	}
 }
+
+// A worktree removed without 'git worktree prune' answers no git question; the
+// commit is merged here, so the move asks here.
+func TestAMoveIgnoresAWorktreeWhoseDirectoryIsGone(t *testing.T) {
+	b, id := moveBoard(t)
+	b.cli("move", id, "--to", "in-progress", "--what", "a", "--why", "b", "--resolves", "c")
+	b.cli("dod", id, "1", "--done", "--proof", "x")
+	low := strings.ToLower(ticket.Handle(id))
+	tree := filepath.Join(filepath.Dir(b.dir), "work-"+low)
+	gitRun(t, b.dir, "worktree", "add", "--quiet", "-b", "feat/"+low, tree)
+	if err := os.WriteFile(filepath.Join(b.dir, "code.txt"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, b.dir, "add", "code.txt")
+	gitRun(t, b.dir, "commit", "--quiet", "-m", "feat("+ticket.Handle(id)+"): code")
+	if err := os.RemoveAll(tree); err != nil {
+		t.Fatal(err)
+	}
+	d := b.detail(id)
+	if w := b.move(web.Move{Ticket: id, To: "done", Stand: d.Move.Stand}); w.Code != 200 {
+		t.Fatalf("done: %d %s", w.Code, w.Body)
+	}
+}
+
+// The commit names no ticket: only the ticket's file, committed with it in the
+// worktree, ties the two.
+func TestAMoveFindsCommitsThroughTheTicketsFileInItsWorktree(t *testing.T) {
+	b, id := moveBoard(t)
+	b.cli("move", id, "--to", "in-progress", "--what", "a", "--why", "b", "--resolves", "c")
+	b.cli("dod", id, "1", "--done", "--proof", "x")
+	g.dir = b.dir
+	s, err := openStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	tk, err := s.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rel, err := filepath.Rel(b.dir, tk.Path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	low := strings.ToLower(ticket.Handle(id))
+	tree := filepath.Join(filepath.Dir(b.dir), "work-"+low)
+	gitRun(t, b.dir, "worktree", "add", "--quiet", "-b", "feat/"+low, tree)
+	for name, text := range map[string]string{rel: string(tk.Doc().Bytes()), "code.txt": "x"} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(tree, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(tree, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		gitRun(t, tree, "add", "-f", name)
+	}
+	gitRun(t, tree, "commit", "--quiet", "--no-verify", "-m", "code")
+	d := b.detail(id)
+	if w := b.move(web.Move{Ticket: id, To: "done", Stand: d.Move.Stand}); w.Code != 200 {
+		t.Fatalf("done: %d %s", w.Code, w.Body)
+	}
+}

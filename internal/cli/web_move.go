@@ -1,9 +1,9 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -136,27 +136,13 @@ func (w *webSource) moveTicket(in web.Move) (*move.Result, error) {
 
 	// The gates ask git in the checkout the ticket's code is in, as 'jaira move'
 	// run there does; this one where it has none.
-	tree := w.s.WorkTree()
-	own := ticketsTree(worktrees(w.s.Root), ticket.Handle(t.ID))
-	if own != "" {
-		tree = own
-	}
+	tree := cmp.Or(ticketsTree(worktrees(w.s.Root), ticket.Handle(t.ID)), w.s.WorkTree())
 	all, err := w.s.List()
 	var pe *ticket.PartialError
 	if err != nil && !errors.As(err, &pe) {
 		return nil, err
 	}
 	env := gateEnv(w.s, tree, lanes, all, who)
-	if derive := env.DeriveCommits; own != "" {
-		// The ticket's file is the one of that checkout too.
-		env.DeriveCommits = func(t *ticket.Ticket) []string {
-			there := *t
-			if rel, err := filepath.Rel(w.s.Root, t.Path); err == nil && t.Path != "" {
-				there.Path = filepath.Join(own, rel)
-			}
-			return derive(&there)
-		}
-	}
 	res, err := move.Move(w.s, env, t.ID, move.Request{
 		To:           in.To,
 		Actor:        w.s.Actor,

@@ -443,6 +443,20 @@ func loadBoardEnv(s *ticket.Store, board string) (gate.Env, []*ticket.Ticket, er
 // boards, can ask for one too.
 func gateEnv(s *ticket.Store, tree string, lanes *lane.Set, all []*ticket.Ticket, who *people.List) gate.Env {
 	repo := &gitrepo.Repo{Dir: tree}
+	// The ticket's file as that checkout has it: git asked there knows no path
+	// of another one, and would silently find no commit through it.
+	there := func(t *ticket.Ticket) *ticket.Ticket {
+		if tree == s.WorkTree() || t.Path == "" {
+			return t
+		}
+		rel, err := filepath.Rel(s.Root, t.Path)
+		if err != nil {
+			return t
+		}
+		moved := *t
+		moved.Path = filepath.Join(tree, rel)
+		return &moved
+	}
 	// The index knows the logbook and the archive as well as the board, which
 	// is what keeps a blocker from blocking forever once it is finished and
 	// filed.
@@ -456,7 +470,7 @@ func gateEnv(s *ticket.Store, tree string, lanes *lane.Set, all []*ticket.Ticket
 		// this closure only for a ticket recording no commits of its own, at
 		// the requires-commits lane, never merely to render the board.
 		DeriveCommits: func(t *ticket.Ticket) []string {
-			shas, err := repo.CommitsForTicket(t.Path, t.ID)
+			shas, err := repo.CommitsForTicket(there(t).Path, t.ID)
 			if err != nil {
 				return nil
 			}
@@ -473,11 +487,11 @@ func gateEnv(s *ticket.Store, tree string, lanes *lane.Set, all []*ticket.Ticket
 		PR: prWaiter(s),
 		// Asks git only for a move into a lane a person releases.
 		Hunt: func(t *ticket.Ticket) gate.HuntReport {
-			return gate.HuntReport(repo.HuntCheck(t))
+			return gate.HuntReport(repo.HuntCheck(there(t)))
 		},
 		// Asks git only for a ticket on the short path that is moved on.
 		Outgrown: func(t *ticket.Ticket) (string, error) {
-			return shortpath.Outgrown(s.Root, tree, t, true)
+			return shortpath.Outgrown(s.Root, tree, there(t), true)
 		},
 	}
 }

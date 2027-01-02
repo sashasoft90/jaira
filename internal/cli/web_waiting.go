@@ -3,9 +3,11 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -224,7 +226,12 @@ func worktrees(root string) []worktree {
 			out[len(out)-1].branch = strings.TrimPrefix(ref, "refs/heads/")
 		}
 	}
-	return out
+	// One whose directory is gone and not yet pruned is still listed, and git
+	// answers nothing there: a gate asked in it would pass what it must refuse.
+	return slices.DeleteFunc(out, func(w worktree) bool {
+		_, err := os.Stat(w.dir)
+		return err != nil
+	})
 }
 
 // ticketsTree is the board's directory in the worktree a ticket's code is in,
