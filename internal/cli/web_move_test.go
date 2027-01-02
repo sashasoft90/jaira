@@ -372,3 +372,76 @@ func TestAMoveFindsCommitsThroughTheTicketsFileInItsWorktree(t *testing.T) {
 		t.Fatalf("done: %d %s", w.Code, w.Body)
 	}
 }
+
+// asksGit answers for every move as the gate itself would ask, a lane of the
+// board's own included.
+func TestAsksGitWhereTheGateDoes(t *testing.T) {
+	dir, _ := twoBoards(t)
+	// A board fresh from init owes no hunt: the testing lane brings one.
+	for id, keys := range map[string]string{
+		"testing": "after: in-progress\nagentic: false\noutput-produces: [hunt-verdict]\nbugfix-skips: hunt-verdict\n",
+		"ask":     "after: signoff\nagentic: false\nrequires-question: true\nrequires-commits: true\n",
+		"park":    "after: signoff\nagentic: false\nrequires-blocked-reason: true\nrequires-human-exit: true\n",
+	} {
+		body := "---\nid: " + id + "\nname: " + id + "\nterminal: false\n" + keys + "---\n"
+		if err := os.WriteFile(filepath.Join(dir, ".jaira", "lanes", id+".md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := createTicket(t, dir, "Ask git", "--mine")
+	mustRun(t, dir, "pull", id)
+	g.dir = dir
+	s, err := openStore()
+	if err != nil {
+		t.Fatal(err)
+	}
+	loaded, err := s.Load(id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	env, err := envFor(s, loaded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		name, from, to string
+		short, want    bool
+	}{
+		{name: "starting work", from: "backlog", to: "in-progress"},
+		{name: "a question", from: "in-progress", to: "human"},
+		{name: "commits", from: "signoff", to: "done", want: true},
+		{name: "the hunt", from: "review", to: "signoff", want: true},
+		{name: "a question lane that wants commits", from: "in-progress", to: "ask", want: true},
+		{name: "a parking lane a person releases", from: "in-progress", to: "park", want: true},
+		{name: "short path, its size", from: "in-progress", to: "testing", short: true, want: true},
+		{name: "short path, sent back", from: "signoff", to: "review", short: true},
+		{name: "short path, a question", from: "in-progress", to: "human", short: true},
+	} {
+		tk := *loaded
+		tk.Status = c.from
+		if c.short {
+			tk.ShortPath, tk.ShortPathWhy = "bugfix", "one word"
+		}
+		if got := asksGit(env, &tk, c.to); got != c.want {
+			t.Errorf("%s: %s -> %s = %v, want %v", c.name, c.from, c.to, got, c.want)
+		}
+	}
+}
+
+// A board in a folder without git has no code a move could miss.
+func TestUnderGit(t *testing.T) {
+	dir := t.TempDir()
+	sub := filepath.Join(dir, "a", "b")
+	if err := os.MkdirAll(sub, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if underGit(sub) {
+		t.Skip("the temporary folder lies in a git checkout")
+	}
+	if err := os.WriteFile(filepath.Join(dir, ".git"), []byte("gitdir: elsewhere"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !underGit(sub) {
+		t.Error("a .git file above was not seen")
+	}
+}

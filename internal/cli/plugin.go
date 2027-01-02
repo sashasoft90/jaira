@@ -6,12 +6,15 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/spf13/cobra"
 
+	coreidentity "github.com/BeMuCa/jaira/core/identity"
 	"github.com/BeMuCa/jaira/core/lane"
 	"github.com/BeMuCa/jaira/core/move"
+	"github.com/BeMuCa/jaira/core/people"
 	"github.com/BeMuCa/jaira/core/plugin"
 	"github.com/BeMuCa/jaira/core/release"
 	"github.com/BeMuCa/jaira/core/ticket"
@@ -87,7 +90,10 @@ func pluginEnv(board string) plugin.Env {
 // the same way the CLI's do.
 func init() {
 	move.Moved = func(s *ticket.Store, t *ticket.Ticket, from string, lanes *lane.Set) {
-		firePlugins("move", s, t, from, lanes, shownName)
+		// Read off this store, not the command's peopleCache: jaira web moves
+		// tickets of several projects.
+		who := sync.OnceValue(func() *people.List { return coreidentity.People(s.Root) })
+		firePlugins("move", s, t, from, lanes, func(n string) string { return who().Canonical(n) })
 	}
 }
 

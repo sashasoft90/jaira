@@ -12,7 +12,8 @@
 
   let { id, move, isMoving = false, onchanged }: {
     id: string;
-    move: Moves;
+    // Gone once the move filed the ticket: what was said stays.
+    move?: Moves;
     isMoving?: boolean;
     // Called after a refusal too: the ticket may have changed.
     onchanged: () => void;
@@ -29,7 +30,7 @@
   let said = $state('');
   let error = $state('');
 
-  const lanes = $derived(move.lanes ?? []);
+  const lanes = $derived(move?.lanes ?? []);
   const fields = $derived([...new Set(reasons.flatMap((r) => r.field ?? []))]);
 
   async function load() {
@@ -47,13 +48,15 @@
   }
 
   async function press() {
+    if (!move) return;
+    const { stand } = move;
     busy = true;
     error = said = '';
     try {
       const signing = await writer.signing(newId());
       if (!signing) return;
       const typed = Object.fromEntries(fields.flatMap((f) => (fill[f]?.trim() ? [[f, fill[f]]] : [])));
-      const { lane, unsent, warning } = await moveTicket({ ticket: id, to, stand: move.stand, fill: typed }, signing);
+      const { lane, unsent, warning } = await moveTicket({ ticket: id, to, stand, fill: typed }, signing);
       reasons = [];
       fill = {};
       to = '';
@@ -71,8 +74,10 @@
 <svelte:document onvisibilitychange={() => { if (document.visibilityState === 'visible') void load(); }} />
 
 <div class="mt-2 grid justify-items-start gap-2">
-  <Button variant="outline" size="sm" aria-expanded={isOpen} onclick={() => (isOpen = !isOpen)}>Move</Button>
-  {#if isOpen}
+  {#if move}
+    <Button variant="outline" size="sm" aria-expanded={isOpen} onclick={() => (isOpen = !isOpen)}>Move</Button>
+  {/if}
+  {#if move && isOpen}
     {#if move.why}
       <p class="text-muted-foreground">{move.why}</p>
     {:else if isSigning === false}

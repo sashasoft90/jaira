@@ -4,6 +4,9 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -118,14 +121,29 @@ func (w *webSource) moveTicket(in web.Move) (*move.Result, error) {
 		return nil, fmt.Errorf("%s cannot go to %q: %w", ticket.Handle(t.ID), in.To, web.ErrInvalid)
 	}
 
+	envIn := func(tree string) (gate.Env, error) {
+		all, err := w.s.List()
+		var pe *ticket.PartialError
+		if err != nil && !errors.As(err, &pe) {
+			return gate.Env{}, err
+		}
+		return gateEnv(w.s, tree, lanes, all, who), nil
+	}
+
 	// A gate that asks git would look past the ticket's code in the checkout
 	// this server runs on, and pass or refuse wrongly there: such a move needs a
-	// worktree of the ticket's own.
+	// worktree of the ticket's own. A board under no git has no code to miss.
 	own := ticketsTree(worktrees(w.s.Root), ticket.Handle(t.ID))
-	if own == "" && asksGit(lanes, t, in.To) {
-		h := ticket.Handle(t.ID)
-		return nil, web.RefusedMove{Reasons: []web.Refusal{{Text: fmt.Sprintf(
-			"This move is checked against the ticket's code, and the computer that runs jaira web has no worktree of its own for %s. Do it there in a terminal, where the code is: jaira move %s --to %s", h, h, in.To)}}}
+	if own == "" && underGit(w.s.Root) {
+		env, err := envIn(w.s.WorkTree())
+		if err != nil {
+			return nil, err
+		}
+		if asksGit(env, t, in.To) {
+			h := ticket.Handle(t.ID)
+			return nil, web.RefusedMove{Reasons: []web.Refusal{{Text: fmt.Sprintf(
+				"This move is checked against the ticket's code, and the computer that runs jaira web has no worktree of its own for %s. Do it there in a terminal, where the code is: jaira move %s --to %s", h, h, in.To)}}}
+		}
 	}
 
 	seen := in.Stand
@@ -146,13 +164,10 @@ func (w *webSource) moveTicket(in web.Move) (*move.Result, error) {
 
 	// The gates ask git in the checkout the ticket's code is in, as 'jaira move'
 	// run there does.
-	tree := cmp.Or(own, w.s.WorkTree())
-	all, err := w.s.List()
-	var pe *ticket.PartialError
-	if err != nil && !errors.As(err, &pe) {
+	env, err := envIn(cmp.Or(own, w.s.WorkTree()))
+	if err != nil {
 		return nil, err
 	}
-	env := gateEnv(w.s, tree, lanes, all, who)
 	res, err := move.Move(w.s, env, t.ID, move.Request{
 		To:           in.To,
 		Actor:        w.s.Actor,
@@ -186,17 +201,37 @@ func (w *webSource) moveTicket(in web.Move) (*move.Result, error) {
 }
 
 // asksGit reports a move the gate judges by what git says about the ticket's
-// code: the commits a lane requires, the bug hunt before a person's lane, the
-// size of a change on the short path. It mirrors when gate.CheckAdvance and
-// move.LeavesShortPath ask.
-func asksGit(lanes *lane.Set, t *ticket.Ticket, to string) bool {
-	l, ok := lanes.Get(to)
-	if !ok || l.RequiresBlockedReason || l.RequiresQuestion {
-		return false
+// code. It asks move.LeavesShortPath and the gate themselves, with answers from
+// git that only note the question, so it holds no rule of theirs a second time.
+func asksGit(env gate.Env, t *ticket.Ticket, to string) bool {
+	asked := false
+	env.DeriveCommits = func(*ticket.Ticket) []string { asked = true; return nil }
+	env.CommitsElsewhere = nil
+	env.Hunt = func(*ticket.Ticket) gate.HuntReport { asked = true; return gate.HuntReport{} }
+	env.Outgrown = func(*ticket.Ticket) (string, error) { asked = true; return "", nil }
+	left, to, _ := move.LeavesShortPath(env, t, move.Request{To: to}) // its only error is Outgrown's
+	if left != "" {
+		full := *t
+		full.ShortPath, full.ShortPathWhy = "", ""
+		t = &full
 	}
-	return l.RequiresCommits && len(t.Commits) == 0 ||
-		l.RequiresHumanExit && lanes.RunsHunts(t) ||
-		t.Bugfix() && lanes.PastWork(to)
+	gate.CheckAdvance(env, t, gate.Request{To: to, ByPerson: true})
+	return asked
+}
+
+// underGit reports a directory in a git checkout. It looks for .git itself: a
+// git that cannot be run must not read as a folder without git.
+func underGit(dir string) bool {
+	for {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+		up := filepath.Dir(dir)
+		if up == dir {
+			return false
+		}
+		dir = up
+	}
 }
 
 // fillable are the fields a refusal of the gate may be cured with from the

@@ -29,6 +29,11 @@
   }
   onChange(reread);
 
+  // A move can file the ticket, which then has no move: the panel stays, or
+  // what it says about that move is never seen.
+  let hadMove = $state(untrack(() => !!opened.move));
+  $effect(() => { if (ticket.move) hadMove = true; });
+
   // A ticket worked over several rounds carries dozens of notes; the newest
   // ones say where it stands, so the older ones fold away until asked for.
   const SHOWN = 5;
@@ -62,7 +67,7 @@
   {:else if ticket.assignee}
     <p class="text-muted-foreground">Assignee <span class="text-foreground">{ticket.assignee}</span></p>
   {/if}
-  {#if ticket.move}
+  {#if ticket.move || hadMove}
     <MovePanel id={ticket.id} move={ticket.move} {isMoving} onchanged={() => { void reread(); onchanged(); }} />
   {/if}
   {#if ticket.accepted_while_away}
