@@ -438,8 +438,9 @@ func loadBoardEnv(s *ticket.Store, board string) (gate.Env, []*ticket.Ticket, er
 }
 
 // gateEnv is what the gate reads of this board, for a move judged against
-// lanes; what it asks git it asks in the checkout tree. It reads nothing the process keeps for its own command, so the web
-// page, which serves several boards, can ask for one too.
+// lanes; what it asks git it asks in the checkout tree. It reads nothing the
+// process keeps for its own command, so the web page, which serves several
+// boards, can ask for one too.
 func gateEnv(s *ticket.Store, tree string, lanes *lane.Set, all []*ticket.Ticket, who *people.List) gate.Env {
 	repo := &gitrepo.Repo{Dir: tree}
 	// The index knows the logbook and the archive as well as the board, which

@@ -215,10 +215,7 @@ func fill(w *webSource, lanes *lane.Set, t *ticket.Ticket, values map[string]str
 		if v == "" {
 			continue
 		}
-		if !slices.Contains(may, name) {
-			return fmt.Errorf("%s cannot be filled in here: %w", name, web.ErrInvalid)
-		}
-		if !isTyped(name) {
+		if !slices.Contains(may, name) || !isTyped(name) {
 			return fmt.Errorf("%s cannot be filled in here: %w", name, web.ErrInvalid)
 		}
 		if gate.Filled(t, name) {
